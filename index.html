@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Hello World</title>
+    <meta name="theme-color" content="#0f172a" />
+    <title>Hello, world! - Local Weather</title>
     <style>
       :root {
         font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -20,34 +21,261 @@
         margin: 0;
         display: grid;
         place-items: center;
+        padding: 1.5rem;
         background:
-          radial-gradient(circle at top left, #1d4ed8, transparent 38rem),
+          radial-gradient(circle at 15% 15%, #1d4ed8 0, transparent 34rem),
+          radial-gradient(circle at 90% 90%, #164e63 0, transparent 30rem),
           #0f172a;
       }
 
       main {
         text-align: center;
-        padding: 3rem;
+        width: min(100%, 42rem);
       }
 
       h1 {
         margin: 0;
-        font-size: clamp(3rem, 12vw, 8rem);
+        font-size: clamp(3rem, 10vw, 6rem);
         letter-spacing: -0.06em;
         line-height: 1;
       }
 
-      p {
+      .intro {
+        margin: 1rem 0 2.5rem;
+        color: #bfdbfe;
+        font-size: 1.125rem;
+      }
+
+      .weather-card {
+        padding: 2rem;
+        border: 1px solid rgb(191 219 254 / 18%);
+        border-radius: 1.5rem;
+        background: rgb(30 41 59 / 78%);
+        box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 25%);
+        backdrop-filter: blur(1rem);
+      }
+
+      .eyebrow {
+        margin: 0;
+        color: #93c5fd;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .city {
+        margin: 0.4rem 0 0;
+        font-size: clamp(1.75rem, 6vw, 2.5rem);
+        letter-spacing: -0.04em;
+      }
+
+      .weather-summary {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        margin: 1.5rem 0;
+      }
+
+      .temperature {
+        font-size: clamp(3.5rem, 14vw, 5rem);
+        font-weight: 300;
+        letter-spacing: -0.08em;
+        line-height: 1;
+      }
+
+      .condition {
+        color: #cbd5e1;
+        font-size: 1.125rem;
+        text-align: left;
+      }
+
+      .range,
+      .updated,
+      .attribution {
+        color: #cbd5e1;
+      }
+
+      .range {
+        margin: 0;
+      }
+
+      .updated {
+        margin: 0.5rem 0 0;
+        font-size: 0.875rem;
+      }
+
+      .status {
+        min-height: 1.5em;
         margin: 1.25rem 0 0;
         color: #bfdbfe;
-        font-size: clamp(1rem, 2vw, 1.25rem);
+      }
+
+      button {
+        margin-top: 1rem;
+        padding: 0.75rem 1.25rem;
+        border: 0;
+        border-radius: 999px;
+        background: #bfdbfe;
+        color: #0f172a;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #fff;
+      }
+
+      button:focus-visible {
+        outline: 3px solid #fff;
+        outline-offset: 3px;
+      }
+
+      button:disabled {
+        cursor: wait;
+        opacity: 0.7;
+      }
+
+      .attribution {
+        margin: 1rem 0 0;
+        font-size: 0.75rem;
       }
     </style>
   </head>
   <body>
     <main>
       <h1>Hello, world!</h1>
-      <p>Published from your local workspace.</p>
+      <p class="intro">A little forecast from wherever you are.</p>
+      <section class="weather-card" aria-labelledby="city" aria-busy="true">
+        <p class="eyebrow">Your current city</p>
+        <h2 class="city" id="city">Finding your location...</h2>
+        <div class="weather-summary" id="weather" hidden>
+          <span class="temperature" id="temperature"></span>
+          <span class="condition" id="condition"></span>
+        </div>
+        <p class="range" id="range"></p>
+        <p class="updated" id="updated"></p>
+        <p class="status" id="status" role="status" aria-live="polite">Allow location access to see your local weather.</p>
+        <button id="refresh" type="button">Use my location</button>
+        <p class="attribution">Location by BigDataCloud · Weather by Open-Meteo</p>
+      </section>
     </main>
+    <script>
+      const card = document.querySelector(".weather-card");
+      const cityElement = document.querySelector("#city");
+      const weatherElement = document.querySelector("#weather");
+      const temperatureElement = document.querySelector("#temperature");
+      const conditionElement = document.querySelector("#condition");
+      const rangeElement = document.querySelector("#range");
+      const updatedElement = document.querySelector("#updated");
+      const statusElement = document.querySelector("#status");
+      const refreshButton = document.querySelector("#refresh");
+
+      const weatherDescriptions = {
+        0: "Clear sky",
+        1: "Mainly clear",
+        2: "Partly cloudy",
+        3: "Overcast",
+        45: "Fog",
+        48: "Rime fog",
+        51: "Light drizzle",
+        53: "Drizzle",
+        55: "Heavy drizzle",
+        56: "Freezing drizzle",
+        57: "Heavy freezing drizzle",
+        61: "Light rain",
+        63: "Rain",
+        65: "Heavy rain",
+        66: "Freezing rain",
+        67: "Heavy freezing rain",
+        71: "Light snow",
+        73: "Snow",
+        75: "Heavy snow",
+        77: "Snow grains",
+        80: "Light showers",
+        81: "Rain showers",
+        82: "Heavy showers",
+        85: "Snow showers",
+        86: "Heavy snow showers",
+        95: "Thunderstorm",
+        96: "Thunderstorm with hail",
+        99: "Thunderstorm with heavy hail",
+      };
+
+      function getPosition() {
+        return new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 15000,
+            maximumAge: 300000,
+          });
+        });
+      }
+
+      async function fetchJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error("A weather service is temporarily unavailable.");
+        }
+        return response.json();
+      }
+
+      async function loadWeather() {
+        refreshButton.disabled = true;
+        card.setAttribute("aria-busy", "true");
+        statusElement.textContent = "Getting your local forecast...";
+        cityElement.textContent = "Finding your location...";
+        weatherElement.hidden = true;
+        rangeElement.textContent = "";
+        updatedElement.textContent = "";
+
+        try {
+          if (!navigator.geolocation) {
+            throw new Error("Location services aren't supported by this browser.");
+          }
+
+          const position = await getPosition();
+          const { latitude, longitude } = position.coords;
+          const params = new URLSearchParams({
+            latitude: latitude.toString(),
+            longitude: longitude.toString(),
+          });
+          const [place, forecast] = await Promise.all([
+            fetchJson(`https://api.bigdatacloud.net/data/reverse-geocode-client?${params}&localityLanguage=en`),
+            fetchJson(`https://api.open-meteo.com/v1/forecast?${params}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto`),
+          ]);
+
+          const city = place.city || place.locality || place.principalSubdivision;
+          if (!city || !forecast.current || !forecast.daily) {
+            throw new Error("Couldn't determine the city or weather for this location.");
+          }
+
+          cityElement.textContent = place.countryName ? `${city}, ${place.countryName}` : city;
+          temperatureElement.textContent = `${Math.round(forecast.current.temperature_2m)}°`;
+          conditionElement.textContent = weatherDescriptions[forecast.current.weather_code] || "Current conditions";
+          rangeElement.textContent = `H ${Math.round(forecast.daily.temperature_2m_max[0])}°  ·  L ${Math.round(forecast.daily.temperature_2m_min[0])}°`;
+          updatedElement.textContent = `Updated ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}`;
+          weatherElement.hidden = false;
+          statusElement.textContent = "";
+        } catch (error) {
+          if (error && typeof error.code === "number" && typeof error.message === "string") {
+            statusElement.textContent = error.code === error.PERMISSION_DENIED
+              ? "Location access is blocked. Allow it in your browser settings, then try again."
+              : "Couldn't get your location. Check your connection and try again.";
+          } else {
+            statusElement.textContent = error.message || "Couldn't load your local weather. Please try again.";
+          }
+          cityElement.textContent = "Weather unavailable";
+        } finally {
+          refreshButton.disabled = false;
+          card.setAttribute("aria-busy", "false");
+        }
+      }
+
+      refreshButton.addEventListener("click", loadWeather);
+      loadWeather();
+    </script>
   </body>
 </html>
